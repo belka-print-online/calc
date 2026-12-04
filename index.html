@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Онлайн-Полиграфия «Белка» (СПб) — авторские открытки на заказ</title>
+  <meta name="description" content="Изготовление открыток на разных видах картона. Рассчитайте стоимость тиража онлайн." />
+
+  <!-- Шрифты: изящная антиква для заголовков + чистый гротеск для текста (оба с кириллицей) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Настройка Tailwind: пастельная палитра и шрифты
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['Manrope', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            cream: '#fbf7f2',
+            blush: '#f6dfd6',
+            sage: '#dfe8dc',
+            sky: '#dde8f0',
+            ink: '#3a3330',
+            clay: '#c9826b',
+            claydark: '#b36d56',
+          },
+          boxShadow: {
+            soft: '0 10px 40px -12px rgba(120, 90, 70, 0.18)',
+            softer: '0 4px 20px -6px rgba(120, 90, 70, 0.12)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide иконки (CDN) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- html2canvas и jsPDF — для сохранения расчёта -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body { -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+    /* Ползунок тиража */
+    input[type="range"] { accent-color: #c9826b; height: 6px; }
+    /* Поле ввода тиража: убираем стрелки браузера */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    /* Плавное появление карточек */
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .rise { animation: rise .45s ease both; }
+
+    /* ---------- Большие кнопки выбора раздела ----------
+       Обе кнопки имеют одинаковые шрифт, размер и цвет текста.
+       Невыбранная кнопка «приподнята», выбранная — «вдавлена» и подсвечена. */
+    .tab-btn {
+      display: flex; align-items: center; justify-content: center; gap: .6rem;
+      width: 100%; padding: 1.15rem 1rem;
+      border-radius: 1.5rem;
+      border: 2px solid #f6dfd6; border-bottom-width: 5px;
+      background: #ffffff; color: #3a3330;
+      font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 700;
+      font-size: clamp(1.15rem, 2.6vw, 1.9rem); line-height: 1.1; text-align: center;
+      text-decoration: none; cursor: pointer;
+      box-shadow: 0 8px 20px -10px rgba(120, 90, 70, .3);
+      transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background-color .12s ease;
+    }
+    .tab-btn:hover { transform: translateY(-2px); border-color: #e8bfae; }
+    .tab-btn:active { transform: translateY(3px); border-bottom-width: 2px; box-shadow: inset 0 3px 8px rgba(120, 90, 70, .18); }
+    /* Выбранный раздел */
+    .tab-btn.is-active {
+      background: #f6dfd6; border-color: #c9826b; border-bottom-width: 2px;
+      transform: translateY(3px);
+      box-shadow: inset 0 3px 10px rgba(120, 90, 70, .22);
+    }
+    /* Галочка у выбранного раздела */
+    .tab-btn .tab-check { display: none; width: 1.5rem; height: 1.5rem; flex-shrink: 0; color: #b36d56; }
+    .tab-btn.is-active .tab-check { display: inline-block; }
+
+    /* ---------- Эффекты движения для открытки в Hero ---------- */
+    /* 1) Лёгкое «парение» */
+    @keyframes floaty {
+      0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+      50%      { transform: translateY(-12px) rotate(calc(var(--r, 0deg) * -0.6)); }
+    }
+    .floaty { animation: floaty 7s ease-in-out infinite; }
+
+    /* 2) Блик, периодически пробегающий по открытке (как по глянцевой бумаге) */
+    .shine {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
+      transform: translateX(-120%);
+      animation: sweep 6s ease-in-out infinite;
+    }
+    @keyframes sweep { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+
+    /* 3) Плавающие бейджи вокруг открытки */
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    .bob { animation: bob 5s ease-in-out infinite; }
+
+    /* Объёмный наклон открытки (управляется скриптом по движению пальца/курсора) */
+    #heroCard { transition: transform .18s ease-out; transform-style: preserve-3d; will-change: transform; }
+
+    /* Уважаем настройку «уменьшить анимацию» */
+    @media (prefers-reduced-motion: reduce) {
+      .floaty, .shine, .bob { animation: none; }
+      .tab-btn { transition: none; }
+    }
+  </style>
+</head>
+
+<body class="bg-cream text-ink font-sans antialiased">
+
+  <!--
+    АДАПТИВНАЯ ШИРИНА
+    Везде используется один и тот же контейнер:
+    w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16
+    — на телефоне небольшие боковые поля, на компьютере сайт занимает всю ширину окна
+    (на очень широких мониторах от 1920px содержимое центрируется; чтобы убрать этот предел,
+    удалите max-w-[1920px] везде в файле).
+  -->
+
+  <!-- ============ A. ШАПКА ============ -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-cream/80 border-b border-blush/60">
+    <div class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 h-16 flex items-center">
+      <a href="#top" class="flex items-center gap-2.5 min-w-0">
+        <!-- Логотип: файл logo.png должен лежать рядом с index.html -->
+        <img src="logo.png" alt="Логотип «Белка»" class="shrink-0 w-10 h-10 object-contain" onerror="this.style.display='none'" />
+        <span class="font-serif text-lg sm:text-xl font-semibold leading-tight">
+          Онлайн-Полиграфия «Белка» <span class="text-ink/50">(СПб)</span>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+
+    <!-- ============ ВЫБОР РАЗДЕЛА: две одинаковые большие кнопки ============ -->
+    <nav aria-label="Разделы" class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 pt-5 sm:pt-6">
+      <div class="grid grid-cols-2 gap-3 sm:gap-5 max-w-4xl mx-auto">
+        <!-- Раздел 1: адрес без «#laminat» -->
+        <a id="tabMain" href="#" class="tab-btn is-active" aria-current="page">
+          <i data-lucide="check-circle-2" class="tab-check"></i>
+          <span>Открытки без ламинации</span>
+        </a>
+        <!-- Раздел 2: адрес с «#laminat» -->
+        <a id="tabLaminat" href="#laminat" class="tab-btn">
+          <i data-lucide="check-circle-2" class="tab-check"></i>
+          <span>Открытки с ламинацией</span>
+        </a>
+      </div>
+    </nav>
+
+    <!--
+      ДВА РАЗДЕЛА ОДНОЙ СТРАНИЦЫ
+      #viewMain    — главный экран и калькулятор «Открытки без ламинации»
+      #viewLaminat — раздел «Открытки с ламинацией»
+    -->
+
+    <!-- ################ РАЗДЕЛ 1: ОТКРЫТКИ БЕЗ ЛАМИНАЦИИ ################ -->
+    <div id="viewMain">
+
+      <!-- ============ B. HERO ============ -->
+      <section class="relative overflow-hidden">
+        <!-- Мягкие пастельные пятна на фоне -->
+        <div class="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-blush/70 blur-3xl"></div>
+        <div class="absolute top-40 -right-24 w-80 h-80 rounded-full bg-sage/80 blur-3xl"></div>
+
+        <div class="relative w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 pt-6 pb-6 sm:pt-8 sm:pb-8 grid md:grid-cols-2 gap-8 md:gap-14 lg:gap-20 items-center">
+          <div>
+            <h1 class="font-serif text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-7xl font-semibold">
+              Авторские открытки, которые <em class="text-clay not-italic">хочется дарить</em>
+            </h1>
+            <p class="mt-6 text-base sm:text-[17px] lg:text-lg text-ink/70 max-w-xl leading-relaxed">
+              Изготовление открыток на разных видах картона. Матовый Crystal Pack, Полуглянцевый Crystal Board,
+              Splendorgel с текстурой ЛЁН, Splendorgel с текстурой ФЕТР и матовый Китайский Хлопок и Перламутр Sirio Pearl.
+              Тиражи от 16 штук — для художников, дизайнеров, фотографов. Для мастеров и брендов.
+              Доставка по России почтой, СДЭК или ОЗОН.
+            </p>
+            <ul class="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-ink/60">
+              <li class="flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4 text-clay"></i> 6 видов картона</li>
+              <li class="flex items-center gap-2"><i data-lucide="package" class="w-4 h-4 text-clay"></i> Тираж от 16 шт</li>
+              <li class="flex items-center gap-2"><i data-lucide="zap" class="w-4 h-4 text-clay"></i> Мгновенный расчёт</li>
+            </ul>
+          </div>
+
+          <!-- Открытка из файла otk.jpg с эффектами движения -->
+          <div id="heroStage" class="relative flex justify-center items-center py-4 select-none" style="perspective: 1000px;">
+            <!-- Мягкое свечение за открыткой -->
+            <div class="absolute w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 rounded-full bg-blush/80 blur-3xl"></div>
+
+            <!-- Парящая обёртка (CSS-анимация) -->
+            <div class="floaty relative w-60 sm:w-72 lg:w-80" style="--r: 3deg;">
+              <!-- Сама открытка: белая рамка, как у напечатанной карточки (наклон — через JS) -->
+              <div id="heroCard" class="relative rounded-xl bg-white p-2.5 shadow-soft overflow-hidden">
+                <img src="otk.jpg" alt="Авторская открытка: кот на воздушных шарах над Петербургом"
+                     class="w-full rounded-md block" draggable="false" />
+                <div class="shine"></div>
+              </div>
+
+              <!-- Плавающие бейджи -->
+              <div class="bob absolute -left-4 sm:-left-8 bottom-10 flex items-center gap-2 bg-white rounded-full pl-2 pr-4 py-2 shadow-soft text-xs sm:text-sm font-semibold">
+                <span class="w-7 h-7 rounded-full bg-blush grid place-items-center text-claydark"><i data-lucide="package" class="w-4 h-4"></i></span>
+                Тираж от 16 шт
+              </div>
+              <div class="bob absolute -right-3 sm:-right-6 top-8 w-11 h-11 rounded-full bg-white shadow-soft grid place-items-center text-clay" style="animation-delay:-2.5s">
+                <i data-lucide="heart" class="w-5 h-5"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ C. ИНТЕРАКТИВНЫЙ КАЛЬКУЛЯТОР ============ -->
+      <section id="calc" class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 pt-2 pb-14 sm:pb-20 scroll-mt-16">
+        <div class="text-center mb-8">
+          <p class="text-base sm:text-lg text-ink/60">Четыре простых шага — цена пересчитается сразу.</p>
+        </div>
+
+        <!--
+          Раскладка калькулятора:
+          — на телефоне и планшете: один столбец (сначала шаги, затем итог);
+          — на компьютере (lg и шире): слева шаги 1–4, справа итоговая стоимость,
+            которая остаётся на экране при прокрутке.
+        -->
+        <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] xl:grid-cols-[minmax(0,1fr)_560px] gap-6 lg:gap-10 items-start">
+
+          <!-- ===== Левая колонка: шаги 1–4 ===== -->
+          <div class="space-y-5 min-w-0">
+
+            <!-- ШАГ 1. Выбор картона (красивые кнопки) -->
+            <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7">
+              <div class="flex items-center gap-3 mb-5">
+                <span class="w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">1</span>
+                <h3 class="font-semibold">Выберите картон</h3>
+              </div>
+              <div id="papers" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+            </div>
+
+            <!-- ШАГ 2. Количество видов: от 1 до 10 -->
+            <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7">
+              <div class="flex items-center gap-3 mb-4">
+                <span class="w-9 h-9 rounded-full bg-sky grid place-items-center font-serif font-semibold text-ink/70">2</span>
+                <h3 class="font-semibold">Сколько видов в заказе</h3>
+              </div>
+              <div id="typesCount" class="grid grid-cols-5 sm:grid-cols-10 gap-2"></div>
+              <!-- Справочная информация -->
+              <div class="mt-4 flex items-start gap-2.5 rounded-2xl bg-cream px-4 py-3 text-sm text-ink/65">
+                <i data-lucide="info" class="w-4 h-4 mt-0.5 shrink-0 text-clay"></i>
+                <p>С увеличением тиража и/или количества видов цена за 1шт уменьшается</p>
+              </div>
+            </div>
+
+            <!-- ШАГ 3. Тираж каждого вида (карточки создаёт скрипт) -->
+            <div class="pt-3">
+              <div class="flex items-center gap-3 px-1">
+                <span class="w-9 h-9 rounded-full bg-sage grid place-items-center font-serif font-semibold text-ink/70">3</span>
+                <h3 class="font-semibold">Тираж каждого вида</h3>
+              </div>
+              <div id="typesList" class="mt-4 space-y-5"></div>
+            </div>
+
+            <!-- ШАГ 4. Выбор скидки (перед итоговым расчётом) -->
+            <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7">
+              <div class="flex items-center gap-3 mb-5">
+                <span class="w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">4</span>
+                <h3 class="font-semibold">Ваша скидка</h3>
+              </div>
+              <div id="discounts" class="grid sm:grid-cols-2 gap-3"></div>
+            </div>
+          </div>
+
+          <!-- ===== Правая колонка: итог (на компьютере «прилипает» при прокрутке) ===== -->
+          <aside class="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:p-2 lg:-m-2">
+
+            <!-- ============ D. ИТОГОВАЯ СТОИМОСТЬ ============ -->
+            <!-- Весь этот блок (id=receipt) сохраняется в PNG / PDF -->
+            <div id="receipt" class="rounded-3xl p-6 sm:p-9 shadow-soft text-ink" style="background: linear-gradient(135deg, #f6dfd6 0%, #fbf0e8 55%, #e6eee3 100%);">
+              <div class="flex items-center justify-between gap-3 text-xs sm:text-sm text-ink/55">
+                <span class="font-serif text-base sm:text-lg text-ink">Онлайн-Полиграфия «Белка» (СПб)</span>
+                <span id="receiptDate" class="whitespace-nowrap"></span>
+              </div>
+
+              <p class="mt-6 text-sm uppercase tracking-widest text-ink/50">Итоговая стоимость</p>
+              <div class="mt-1 flex items-end gap-2 flex-wrap">
+                <span id="totalPrice" class="font-serif text-6xl sm:text-7xl font-semibold leading-none transition-transform">0</span>
+                <span class="font-serif text-4xl sm:text-5xl text-clay leading-none">₽</span>
+              </div>
+              <p id="totalMeta" class="mt-3 text-sm text-ink/60"></p>
+
+              <div class="mt-6 h-px bg-ink/10"></div>
+              <p class="mt-5 text-sm text-ink/55">Картон: <b id="paperLine" class="text-ink"></b></p>
+              <ul id="breakdown" class="mt-4 space-y-3 text-sm"></ul>
+
+              <!-- Сумма без скидки и размер скидки -->
+              <div class="mt-5 h-px bg-ink/10"></div>
+              <div id="discountBlock" class="mt-5 space-y-2 text-sm"></div>
+            </div>
+
+            <!-- Кнопки сохранения -->
+            <div class="mt-5 flex flex-col sm:flex-row gap-3">
+              <button id="saveBtn" class="flex-1 inline-flex justify-center items-center gap-2 rounded-full bg-ink hover:bg-black text-white font-semibold px-6 py-4 shadow-soft transition active:scale-[.98]">
+                <i data-lucide="download" class="w-5 h-5"></i> <span id="saveLabel">Сохранить расчет</span>
+              </button>
+              <button id="savePdfBtn" class="inline-flex justify-center items-center gap-2 rounded-full bg-white border border-blush hover:bg-blush/40 text-ink font-semibold px-6 py-4 shadow-softer transition active:scale-[.98]">
+                <i data-lucide="file-text" class="w-5 h-5"></i> В PDF
+              </button>
+            </div>
+            <p class="text-xs text-ink/45 mt-3 text-center">«Сохранить расчет» скачивает изображение (PNG), «В PDF» — тот же расчёт в PDF-файле.</p>
+          </aside>
+        </div>
+      </section>
+    </div>
+
+    <!-- ################ РАЗДЕЛ 2: ОТКРЫТКИ С ЛАМИНАЦИЕЙ ################ -->
+    <div id="viewLaminat" class="hidden">
+      <section class="relative overflow-hidden">
+        <!-- Мягкие пастельные пятна на фоне -->
+        <div class="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-blush/70 blur-3xl"></div>
+        <div class="absolute top-60 -right-24 w-80 h-80 rounded-full bg-sage/80 blur-3xl"></div>
+
+        <div class="relative w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 pt-8 pb-14 sm:pb-20">
+
+          <div class="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 lg:gap-10 items-start">
+
+            <!-- ===== Условия: формат, картоны и плёнки ===== -->
+            <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7">
+              <h3 class="font-serif text-3xl sm:text-4xl font-semibold leading-tight">
+                Открытки А6 (105х148мм) 4+4 С&nbsp;ЛАМИНАЦИЕЙ
+              </h3>
+
+              <p class="mt-6 font-semibold">ТРИ картона на выбор:</p>
+
+              <!-- Вариант 1 -->
+              <div class="mt-4 flex gap-4 rounded-2xl bg-cream p-4">
+                <span class="shrink-0 w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">1</span>
+                <div>
+                  <p class="font-semibold">Матовый CrystalPack 325гр</p>
+                  <p class="mt-1 text-ink/70">— только ГЛЯНЦЕВАЯ или МАТОВАЯ плёнка БЕЗ ЭФФЕКТОВ.</p>
+                </div>
+              </div>
+
+              <!-- Варианты 2 и 3 с декоративными плёнками -->
+              <div class="mt-4 rounded-2xl bg-cream p-4">
+                <div class="flex gap-4">
+                  <span class="shrink-0 w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">2</span>
+                  <p class="font-semibold pt-1.5">Полуглянцевый Crystal Board 350гр <span class="font-normal text-ink/60">или</span></p>
+                </div>
+                <div class="flex gap-4 mt-3">
+                  <span class="shrink-0 w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">3</span>
+                  <p class="font-semibold pt-1.5">Матовый CrystalPack 295гр <span class="font-normal text-ink/60">—</span></p>
+                </div>
+
+                <p class="mt-5 text-ink/70">Три декоративные плёнки на выбор:</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-blush px-4 py-2 text-sm font-semibold"><i data-lucide="sparkles" class="w-4 h-4 text-clay"></i> САХАР</span>
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-blush px-4 py-2 text-sm font-semibold"><i data-lucide="feather" class="w-4 h-4 text-clay"></i> СОФТ-ТАЧ</span>
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-blush px-4 py-2 text-sm font-semibold"><i data-lucide="star" class="w-4 h-4 text-clay"></i> голографическая (ЗВЁЗДЫ или РАДУГА)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ===== Цена за 1 шт. ===== -->
+            <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7">
+              <div class="flex items-center gap-3 mb-2">
+                <span class="w-9 h-9 rounded-full bg-sage grid place-items-center text-ink/70"><i data-lucide="tag" class="w-4 h-4"></i></span>
+                <h3 class="font-semibold">Цена за 1 шт. в зависимости от тиража</h3>
+              </div>
+              <ul id="laminPrices"></ul>
+            </div>
+          </div>
+
+          <!-- Примечание -->
+          <div class="mt-6 flex items-start gap-3 rounded-3xl bg-white/80 border border-blush px-5 py-4 shadow-softer">
+            <i data-lucide="info" class="w-5 h-5 mt-0.5 shrink-0 text-clay"></i>
+            <p class="font-semibold">В любом заказе может быть несколько видов с тиражами кратными 100шт.</p>
+          </div>
+
+          <!-- ===== Примеры ламинации: маленькие кнопки, видео открывается в новом окне ===== -->
+          <!-- Файлы SUGAR.mp4 и stars.mp4 должны лежать рядом с index.html.
+               Видео открывается во встроенном проигрывателе браузера (на телефоне — в проигрывателе телефона). -->
+          <div class="mt-6 bg-white rounded-3xl shadow-soft p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-full bg-sky grid place-items-center text-ink/70"><i data-lucide="play" class="w-4 h-4"></i></span>
+              <h3 class="font-semibold">Примеры ламинации (видео)</h3>
+            </div>
+            <div class="flex flex-wrap gap-2 sm:ml-3">
+              <a href="SUGAR.mp4" target="_blank" rel="noopener"
+                 class="inline-flex items-center gap-2 rounded-full bg-cream hover:bg-blush/60 border border-blush px-4 py-2.5 text-sm font-semibold transition active:scale-[.98]">
+                <i data-lucide="play-circle" class="w-4 h-4 text-clay"></i> Пример ламинации САХАР
+              </a>
+              <a href="stars.mp4" target="_blank" rel="noopener"
+                 class="inline-flex items-center gap-2 rounded-full bg-cream hover:bg-blush/60 border border-blush px-4 py-2.5 text-sm font-semibold transition active:scale-[.98]">
+                <i data-lucide="play-circle" class="w-4 h-4 text-clay"></i> Пример ламинации ЗВЁЗДЫ
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ============ E. ФУТЕР ============ -->
+  <footer class="border-t border-blush/70 bg-white/50">
+    <div class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-16 py-10 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+      <div>
+        <p class="font-serif text-xl font-semibold">Онлайн-Полиграфия «Белка» (СПб)</p>
+        <p class="text-sm text-ink/50 mt-1">Авторские открытки на заказ</p>
+      </div>
+
+      <!-- Контакты: ВКонтакте, затем E-mail -->
+      <div class="flex flex-col sm:flex-row items-center gap-3">
+        <a href="https://vk.ru/belka_print" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-full bg-sky hover:bg-sky/70 px-5 py-3 text-sm font-semibold transition">
+          <i data-lucide="message-circle" class="w-4 h-4"></i> Мы ВКонтакте: vk.ru/belka_print
+        </a>
+        <a href="mailto:belka-print-online@mail.ru" class="inline-flex items-center gap-2 rounded-full bg-blush/70 hover:bg-blush px-5 py-3 text-sm font-semibold transition">
+          <i data-lucide="mail" class="w-4 h-4"></i> E-mail: belka-print-online@mail.ru
+        </a>
+      </div>
+    </div>
+    <p class="text-center text-xs text-ink/35 pb-6">© <span id="year"></span> «Белка». Все права защищены.</p>
+  </footer>
+
+  <script>
+    /* =========================================================
+       ТАРИФЫ ПО ТИРАЖУ
+       Диапазоны тиража (индекс в массиве цен):
+       0: 16–24 · 1: 25–48 · 2: 49–95 · 3: 96–191 · 4: 192–287 · 5: 288 и более
+       ========================================================= */
+    const TIERS = [
+      { from: 16,  label: '16–24' },
+      { from: 25,  label: '25–48' },
+      { from: 49,  label: '49–95' },
+      { from: 96,  label: '96–191' },
+      { from: 192, label: '192–287' },
+      { from: 288, label: '288+' },
+    ];
+
+    /* =========================================================
+       КАРТОН И ЦЕНЫ
+       prices[группа][диапазон тиража], где группа: 0 — 1 вид, 1 — 2–3 вида, 2 — 4 вида и более
+       bg — «образец» фактуры на кнопке, icon — иконка Lucide
+       ========================================================= */
+    const PAPERS = [
+      { name: 'Матовый Crystal Pack', icon: 'square',
+        bg: 'linear-gradient(135deg, #ffffff, #e9edf1)',
+        prices: [
+          [45, 40, 26, 24, 22, 21],   // 1 вид
+          [40, 35, 24, 22, 20, 19],   // 2–3 вида
+          [35, 30, 22, 20, 18, 17],   // 4 вида и более
+        ] },
+      { name: 'Полуглянцевый Crystal Board', icon: 'sun',
+        bg: 'linear-gradient(120deg, #ffffff 0%, #e4ebf2 45%, #ffffff 55%, #dfe6ee 100%)',
+        prices: [
+          [33, 27, 19, 15, 12, 11],
+          [30, 25, 18, 14, 11, 10],
+          [28, 23, 17, 13, 10, 9],
+        ] },
+      { name: 'Splendorgel ЛЁН', icon: 'wheat',
+        bg: 'repeating-linear-gradient(0deg, rgba(120,90,60,.07) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(120,90,60,.07) 0 1px, transparent 1px 4px), #efe5d5',
+        prices: [
+          [36, 31, 25, 19, 14, 14],
+          [34, 29, 23, 17, 14, 13],
+          [32, 27, 21, 16, 13, 12],
+        ] },
+      { name: 'Splendorgel ФЕТР', icon: 'layers',
+        bg: 'radial-gradient(rgba(255,255,255,.6) 1px, transparent 1.5px) 0 0 / 6px 6px, #e7dad4',
+        prices: [
+          [38, 33, 27, 21, 17, 16],
+          [36, 31, 25, 19, 16, 15],
+          [34, 29, 23, 18, 14, 13],
+        ] },
+      { name: 'Матовый Китайский ХЛОПОК', icon: 'flower',
+        bg: 'radial-gradient(circle at 30% 25%, #fffaf2, #f1e6d6)',
+        prices: [
+          [35, 29, 21, 17, 14, 13],
+          [33, 27, 20, 16, 13, 12],
+          [30, 25, 19, 15, 12, 11],
+        ] },
+      { name: 'Перламутр Sirio Pearl', icon: 'gem',
+        bg: 'linear-gradient(135deg, #fde4ec, #e2ecfb 40%, #e4f6ea 70%, #fdf0d9)',
+        prices: [
+          [40, 35, 27, 20, 16, 15],
+          [36, 31, 25, 18, 15, 14],
+          [34, 29, 23, 17, 14, 13],
+        ] },
+    ];
+
+    /* =========================================================
+       СКИДКИ (применяются к итоговой сумме заказа)
+       label — текст на кнопке, short — короткая подпись в расчёте, pct — процент скидки
+       ========================================================= */
+    const DISCOUNTS = [
+      { label: 'Первый заказ', short: 'Первый заказ', pct: 5 },
+      { label: 'Повторный заказ с перерывом от 3-х месяцев до 1 года', short: 'Повторный заказ (перерыв от 3 мес. до 1 года)', pct: 7 },
+      { label: 'Повторный заказ с перерывом менее 3-х месяцев', short: 'Повторный заказ (перерыв менее 3 мес.)', pct: 11 },
+      { label: 'Повторный заказ с перерывом более года', short: 'Повторный заказ (перерыв более 1 года)', pct: 0 },
+    ];
+
+    /* =========================================================
+       ОТКРЫТКИ С ЛАМИНАЦИЕЙ: цена за 1 шт. в зависимости от тиража
+       [тираж, цена за 1 шт. в рублях]
+       ========================================================= */
+    const LAMIN_PRICES = [
+      [600, 35],
+      [500, 40],
+      [400, 45],
+      [300, 50],
+      [200, 55],
+    ];
+
+    const MIN_QTY = 16;        // минимальный тираж
+    const MAX_QTY = 10000;     // максимально допустимый тираж в поле ввода
+    const SLIDER_MAX = 400;    // правый край ползунка (больше можно ввести вручную)
+    const MAX_TYPES = 10;      // максимум видов в заказе
+
+    // Состояние калькулятора
+    let paper = 0;                       // выбранный картон (индекс в PAPERS)
+    let discount = 0;                    // выбранная скидка (индекс в DISCOUNTS), по умолчанию «Первый заказ»
+    let types = [{ qty: 24 }];           // массив видов: у каждого свой тираж (длина = число видов)
+
+    /* =========================================================
+       ЛОГИКА РАСЧЁТА
+       ========================================================= */
+    // Группа по количеству видов: 0 — один вид, 1 — два-три, 2 — четыре и более
+    const groupIndex = (n) => (n === 1 ? 0 : n <= 3 ? 1 : 2);
+
+    // Диапазон тиража (индекс в TIERS)
+    function tierIndex(qty) {
+      let idx = 0;
+      TIERS.forEach((t, i) => { if (qty >= t.from) idx = i; });
+      return idx;
+    }
+
+    const clampQty = (v) => Math.max(MIN_QTY, Math.min(MAX_QTY, Number.isFinite(v) ? v : MIN_QTY));
+    const fmt = (n) => n.toLocaleString('ru-RU');
+    const pluralTypes = (n) => (n === 1 ? 'вид' : n < 5 ? 'вида' : 'видов');
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================
+       ОТРИСОВКА
+       ========================================================= */
+    // Шаг 1: красивые кнопки выбора картона
+    function renderPapers() {
+      $('papers').innerHTML = PAPERS.map((p, i) => {
+        const active = i === paper;
+        return `
+          <button data-paper="${i}"
+            class="relative text-left rounded-2xl p-3 border-2 transition active:scale-[.98]
+            ${active ? 'border-clay bg-blush/30 shadow-softer' : 'border-transparent bg-cream hover:border-blush'}">
+            <span class="block h-16 sm:h-20 rounded-xl border border-black/5 shadow-inner grid place-items-center" style="background:${p.bg}">
+              <i data-lucide="${p.icon}" class="w-6 h-6 text-ink/35"></i>
+            </span>
+            <span class="block mt-3 text-sm font-semibold leading-snug">${p.name}</span>
+            ${active ? `<span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-clay text-white grid place-items-center shadow-softer"><i data-lucide="check" class="w-4 h-4"></i></span>` : ''}
+          </button>`;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // Шаг 2: кнопки количества видов от 1 до 10
+    function renderCountButtons() {
+      let html = '';
+      for (let n = 1; n <= MAX_TYPES; n++) {
+        html += `
+          <button data-count="${n}" class="py-3 rounded-xl text-base font-semibold transition
+            ${types.length === n ? 'bg-clay text-white shadow-softer' : 'bg-cream hover:bg-blush/60 text-ink/70'}">
+            ${n}
+          </button>`;
+      }
+      $('typesCount').innerHTML = html;
+    }
+
+    // Шаг 3: карточки тиража (пересоздаются при смене количества видов)
+    function renderTypes() {
+      $('typesList').innerHTML = types.map((t, i) => `
+        <div class="bg-white rounded-3xl shadow-soft p-5 sm:p-7 rise" style="animation-delay:${Math.min(i, 5) * 60}ms">
+          <div class="flex items-center gap-3 mb-5">
+            <span class="w-9 h-9 rounded-full bg-blush grid place-items-center font-serif font-semibold text-claydark">${i + 1}</span>
+            <h3 class="font-semibold">Вид №${i + 1}</h3>
+          </div>
+
+          <!-- Ввод тиража: − [число] + -->
+          <div class="flex items-center justify-center gap-3">
+            <button data-i="${i}" data-step="-1" class="step-btn shrink-0 w-11 h-11 rounded-full bg-cream hover:bg-blush/60 grid place-items-center transition active:scale-95" aria-label="Меньше">
+              <i data-lucide="minus" class="w-5 h-5"></i>
+            </button>
+            <div class="flex items-baseline gap-2">
+              <input type="number" inputmode="numeric" data-i="${i}" class="qty-input w-28 text-center font-serif text-4xl font-semibold bg-transparent border-b-2 border-blush focus:border-clay outline-none"
+                     min="${MIN_QTY}" max="${MAX_QTY}" value="${t.qty}" aria-label="Тираж вида ${i + 1}" />
+              <span class="text-base font-medium text-ink/50">шт</span>
+            </div>
+            <button data-i="${i}" data-step="1" class="step-btn shrink-0 w-11 h-11 rounded-full bg-cream hover:bg-blush/60 grid place-items-center transition active:scale-95" aria-label="Больше">
+              <i data-lucide="plus" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <!-- Ползунок -->
+          <input type="range" data-i="${i}" class="qty-range w-full mt-5" min="${MIN_QTY}" max="${SLIDER_MAX}" step="1" value="${Math.min(t.qty, SLIDER_MAX)}" />
+          <div class="flex justify-between text-xs text-ink/40 mt-1 px-0.5"><span>${MIN_QTY}</span><span>${SLIDER_MAX}+</span></div>
+
+          <!-- Цена за 1 шт. по диапазонам тиража (кликабельно) -->
+          <p class="mt-5 mb-2 text-xs text-ink/50">Цена за 1 шт. по тиражу:</p>
+          <div id="chips${i}" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+
+          <p id="unitPrice${i}" class="mt-4 text-sm text-ink/60"></p>
+        </div>`).join('');
+      lucide.createIcons();
+      updateTotals();
+    }
+
+    // Шаг 4: кнопки выбора скидки
+    function renderDiscounts() {
+      $('discounts').innerHTML = DISCOUNTS.map((d, i) => {
+        const active = i === discount;
+        return `
+          <button data-discount="${i}"
+            class="relative text-left rounded-2xl p-4 border-2 transition active:scale-[.98]
+            ${active ? 'border-clay bg-blush/30 shadow-softer' : 'border-transparent bg-cream hover:border-blush'}">
+            <span class="block font-serif text-4xl font-semibold ${active ? 'text-claydark' : 'text-ink/70'}">${d.pct ? '−' + d.pct + '%' : '0%'}</span>
+            <span class="block mt-2 text-sm font-semibold leading-snug pr-6">${d.label}</span>
+            ${active ? `<span class="absolute top-3 right-3 w-6 h-6 rounded-full bg-clay text-white grid place-items-center shadow-softer"><i data-lucide="check" class="w-4 h-4"></i></span>` : ''}
+          </button>`;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // Мгновенный пересчёт итога, подсказок по ценам, скидки и разбивки
+    function updateTotals() {
+      const n = types.length;
+      const g = groupIndex(n);
+      let total = 0, pieces = 0;
+
+      const rows = types.map((t, i) => {
+        const tier = tierIndex(t.qty);
+        const unit = PAPERS[paper].prices[g][tier];
+        const sum = unit * t.qty;
+        total += sum; pieces += t.qty;
+
+        // Подпись цены под карточкой
+        const el = $('unitPrice' + i);
+        if (el) el.innerHTML = `Цена за 1 шт: <b class="text-ink">${unit} ₽</b> · Сумма: <b class="text-ink">${fmt(sum)} ₽</b>`;
+
+        // Плашки диапазонов с ценами: текущий диапазон подсвечивается
+        const chips = $('chips' + i);
+        if (chips) {
+          chips.innerHTML = TIERS.map((tr, ti) => `
+            <button data-chip="${i}" data-from="${tr.from}" class="rounded-xl py-2 px-1 text-center border transition
+              ${ti === tier ? 'bg-clay text-white border-clay shadow-softer' : 'bg-cream border-transparent hover:border-blush text-ink/70'}">
+              <span class="block text-[11px] opacity-80">${tr.label} шт</span>
+              <b class="block text-sm">${PAPERS[paper].prices[g][ti]} ₽</b>
+            </button>`).join('');
+        }
+
+        return `
+          <li class="flex items-start justify-between gap-4">
+            <div>
+              <p class="font-semibold">Вид №${i + 1}</p>
+              <p class="text-ink/55">${fmt(t.qty)} шт × ${unit} ₽</p>
+            </div>
+            <p class="font-semibold whitespace-nowrap">${fmt(sum)} ₽</p>
+          </li>`;
+      });
+
+      // Скидка от итоговой суммы, итог округляется до рубля
+      const d = DISCOUNTS[discount];
+      const finalTotal = Math.round(total * (100 - d.pct) / 100);
+      const saved = total - finalTotal;
+
+      $('paperLine').textContent = PAPERS[paper].name;
+      $('breakdown').innerHTML = rows.join('');
+      $('discountBlock').innerHTML = `
+        <div class="flex justify-between gap-4">
+          <span class="text-ink/55">Сумма без скидки</span>
+          <b class="whitespace-nowrap">${fmt(total)} ₽</b>
+        </div>
+        <div class="flex justify-between gap-4 ${d.pct ? 'text-claydark' : 'text-ink/55'}">
+          <span>${d.pct ? `Скидка: ${d.short}, ${d.pct}%` : `${d.short}: скидка 0%`}</span>
+          <b class="whitespace-nowrap">${d.pct ? '−' : ''}${fmt(saved)} ₽</b>
+        </div>`;
+      $('totalMeta').textContent = `${n} ${pluralTypes(n)} · всего ${fmt(pieces)} шт · ${d.pct ? 'скидка ' + d.pct + '%' : 'без скидки'}`;
+
+      // Небольшая «пульсация» числа при изменении
+      const price = $('totalPrice');
+      price.textContent = fmt(finalTotal);
+      price.style.transform = 'scale(1.06)';
+      setTimeout(() => (price.style.transform = 'scale(1)'), 150);
+    }
+
+    // Раздел «Открытки с ламинацией»: список цен по тиражам
+    function renderLaminPrices() {
+      $('laminPrices').innerHTML = LAMIN_PRICES.map(([qty, price]) => `
+        <li class="flex items-baseline justify-between gap-4 py-3.5 border-b border-ink/10 last:border-0">
+          <span class="font-serif text-3xl font-semibold">${qty} <span class="font-sans text-base font-medium text-ink/50">шт</span></span>
+          <span class="text-right">
+            <b class="font-serif text-3xl font-semibold text-claydark">${price} ₽</b>
+            <span class="text-sm text-ink/50"> за 1 шт</span>
+          </span>
+        </li>`).join('');
+    }
+
+    /* =========================================================
+       ОБРАБОТЧИКИ СОБЫТИЙ (делегирование)
+       ========================================================= */
+    // Выбор картона
+    $('papers').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-paper]');
+      if (!btn) return;
+      paper = +btn.dataset.paper;
+      renderPapers();
+      updateTotals();
+    });
+
+    // Выбор количества видов (1–10)
+    $('typesCount').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-count]');
+      if (!btn) return;
+      const n = +btn.dataset.count;
+      // Уже введённые тиражи сохраняем, новые виды добавляем со значением по умолчанию
+      while (types.length < n) types.push({ qty: 24 });
+      types = types.slice(0, n);
+      renderCountButtons();
+      renderTypes();
+    });
+
+    // Выбор скидки
+    $('discounts').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-discount]');
+      if (!btn) return;
+      discount = +btn.dataset.discount;
+      renderDiscounts();
+      updateTotals();
+    });
+
+    // Кнопки +/- и плашки диапазонов
+    $('typesList').addEventListener('click', (e) => {
+      const stepBtn = e.target.closest('.step-btn');
+      if (stepBtn) {
+        const i = +stepBtn.dataset.i;
+        setQty(i, types[i].qty + +stepBtn.dataset.step);
+        return;
+      }
+      const chip = e.target.closest('[data-chip]');
+      if (chip) setQty(+chip.dataset.chip, +chip.dataset.from);
+    });
+
+    // Ползунок и ввод числа с клавиатуры
+    $('typesList').addEventListener('input', (e) => {
+      const i = +e.target.dataset.i;
+      if (e.target.classList.contains('qty-range')) {
+        setQty(i, +e.target.value);
+      } else if (e.target.classList.contains('qty-input')) {
+        // Пока человек печатает, поле не трогаем — иначе нельзя набрать, например, «100»
+        const q = clampQty(parseInt(e.target.value, 10));
+        types[i].qty = q;
+        const range = document.querySelector(`.qty-range[data-i="${i}"]`);
+        if (range) range.value = Math.min(q, SLIDER_MAX);
+        updateTotals();
+      }
+    });
+
+    // Когда поле потеряло фокус — приводим значение к допустимому
+    $('typesList').addEventListener('change', (e) => {
+      if (e.target.classList.contains('qty-input')) {
+        setQty(+e.target.dataset.i, parseInt(e.target.value, 10));
+      }
+    });
+
+    // Установка тиража с ограничением и синхронизацией поля и ползунка
+    function setQty(i, value) {
+      const q = clampQty(value);
+      types[i].qty = q;
+      const input = document.querySelector(`.qty-input[data-i="${i}"]`);
+      const range = document.querySelector(`.qty-range[data-i="${i}"]`);
+      if (input) input.value = q;
+      if (range) range.value = Math.min(q, SLIDER_MAX);
+      updateTotals();
+    }
+
+    /* =========================================================
+       ПЕРЕКЛЮЧЕНИЕ РАЗДЕЛОВ
+       Адрес с «#laminat» показывает раздел «Открытки с ламинацией»,
+       любой другой адрес — «Открытки без ламинации» (калькулятор).
+       Большие кнопки сверху — обычные ссылки на эти адреса, поэтому
+       работают и по клику, и при открытии в новой вкладке.
+       ========================================================= */
+    function applyView(scrollTop) {
+      const laminat = location.hash === '#laminat';
+      $('viewMain').classList.toggle('hidden', laminat);
+      $('viewLaminat').classList.toggle('hidden', !laminat);
+
+      // Подсвечиваем выбранный раздел
+      $('tabMain').classList.toggle('is-active', !laminat);
+      $('tabLaminat').classList.toggle('is-active', laminat);
+      $('tabMain').setAttribute('aria-current', laminat ? 'false' : 'page');
+      $('tabLaminat').setAttribute('aria-current', laminat ? 'page' : 'false');
+
+      if (scrollTop) window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', () => applyView(true));
+
+    /* =========================================================
+       ОБЪЁМНЫЙ НАКЛОН ОТКРЫТКИ В HERO
+       Открытка слегка поворачивается за курсором (на телефоне — за пальцем)
+       ========================================================= */
+    (function initCardTilt() {
+      const stage = $('heroStage');
+      const card = $('heroCard');
+      if (!stage || !card) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      const MAX = 14; // максимальный угол наклона, градусы
+
+      stage.addEventListener('pointermove', (e) => {
+        const r = stage.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;   // от -0.5 до 0.5
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `rotateY(${x * MAX * 2}deg) rotateX(${-y * MAX * 2}deg) scale(1.03)`;
+      });
+
+      // Возврат в исходное положение
+      const reset = () => (card.style.transform = '');
+      stage.addEventListener('pointerleave', reset);
+      stage.addEventListener('pointercancel', reset);
+      stage.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') reset(); });
+    })();
+
+    /* =========================================================
+       СОХРАНЕНИЕ РАСЧЁТА (PNG / PDF)
+       ========================================================= */
+    // Делаем «снимок» блока с итогом
+    async function captureReceipt() {
+      return html2canvas($('receipt'), { scale: 2, backgroundColor: '#fbf7f2', useCORS: true });
+    }
+
+    // Сохранить как PNG-скриншот
+    $('saveBtn').addEventListener('click', async () => {
+      const label = $('saveLabel');
+      label.textContent = 'Сохраняем…';
+      try {
+        const canvas = await captureReceipt();
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'raschet-belka.png';
+        a.click();
+        label.textContent = 'Готово!';
+      } catch (err) {
+        alert('Не удалось сохранить расчёт. Проверьте подключение к интернету.');
+        label.textContent = 'Сохранить расчет';
+      }
+      setTimeout(() => (label.textContent = 'Сохранить расчет'), 1800);
+    });
+
+    // Сохранить как PDF (снимок вставляется в страницу A4 — кириллица отображается без проблем)
+    $('savePdfBtn').addEventListener('click', async () => {
+      try {
+        const canvas = await captureReceipt();
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+        const maxW = 180, maxH = 267;                    // доступная область страницы, мм
+        let w = maxW;
+        let h = (canvas.height * w) / canvas.width;      // сохраняем пропорции
+        if (h > maxH) { h = maxH; w = (canvas.width * h) / canvas.height; }  // длинный расчёт вписываем в страницу
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 15, 15, w, h);
+        pdf.save('raschet-belka.pdf');
+      } catch (err) {
+        alert('Не удалось создать PDF. Проверьте подключение к интернету.');
+      }
+    });
+
+    /* =========================================================
+       ИНИЦИАЛИЗАЦИЯ
+       ========================================================= */
+    $('receiptDate').textContent = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    $('year').textContent = new Date().getFullYear();
+    renderPapers();
+    renderCountButtons();
+    renderTypes();
+    renderDiscounts();
+    updateTotals();
+    renderLaminPrices();
+    applyView(false);
+    lucide.createIcons();
+  </script>
+</body>
+</html>
